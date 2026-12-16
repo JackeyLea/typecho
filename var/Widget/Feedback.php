@@ -3,6 +3,7 @@
 namespace Widget;
 
 use Typecho\Common;
+use Typecho\ContentValidator;
 use Typecho\Cookie;
 use Typecho\Db;
 use Typecho\Router;
@@ -200,6 +201,12 @@ class Feedback extends Comments implements ActionInterface
         $validator->addRule('text', 'required', _t('必须填写评论内容'));
 
         $comment['text'] = $this->request->get('text');
+        if ($error = ContentValidator::validateText($comment['text'], ContentValidator::COMMENT_MAX_BYTES)) {
+            if (is_string($comment['text'])) {
+                Cookie::set('__typecho_remember_text', $comment['text']);
+            }
+            throw new Exception($error, 400);
+        }
 
         /** 对一般匿名访问者,将用户数据保存一个月 */
         if (!$this->user->hasLogin()) {

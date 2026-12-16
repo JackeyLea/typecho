@@ -3,6 +3,7 @@
 namespace Widget\Contents\Post;
 
 use Typecho\Common;
+use Typecho\ContentValidator;
 use Typecho\Widget\Exception;
 use Widget\Base\Contents;
 use Widget\Base\Metas;
@@ -59,11 +60,19 @@ class Edit extends Contents implements ActionInterface
         $contents['title'] = $this->request->get('title', _t('未命名文档'));
         $contents['created'] = $this->getCreated();
 
+        if ($error = ContentValidator::validateContent($contents)) {
+            throw new Exception($error, 400);
+        }
+
         if ($this->request->is('markdown=1') && $this->options->markdown) {
             $contents['text'] = '<!--markdown-->' . $contents['text'];
         }
 
         $contents = self::pluginHandle()->filter('write', $contents, $this);
+
+        if ($error = ContentValidator::validateContent($contents)) {
+            throw new Exception($error, 400);
+        }
 
         if ($this->request->is('do=publish')) {
             /** 重新发布已经存在的文章 */

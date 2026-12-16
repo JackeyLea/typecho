@@ -536,7 +536,7 @@ EOF;
 
             $str = trim($return, '-_');
             $str = !strlen($str) ? $default : $str;
-            return substr($str, 0, $maxLength);
+            return mb_substr($str, 0, $maxLength, 'UTF-8');
         }
 
         /**
