@@ -367,7 +367,8 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
         $html = Comments::pluginHandle()->trigger($parsed)->filter('markdown', $text);
 
         if (!$parsed) {
-            $html = Markdown::convert($text);
+            $allowHtml = !defined('__TYPECHO_MARKDOWN_ALLOW_HTML__') || __TYPECHO_MARKDOWN_ALLOW_HTML__;
+            $html = Markdown::convert($text, $allowHtml);
         }
 
         return $html;
