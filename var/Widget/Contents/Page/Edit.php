@@ -85,7 +85,12 @@ class Edit extends Contents implements ActionInterface
         if ($this->request->is('do=publish')) {
             /** 重新发布已经存在的文章 */
             $contents['type'] = 'page';
-            $this->publish($contents, false);
+
+            try {
+                $this->publish($contents, false);
+            } catch (DbException $e) {
+                $this->handleWriteException($e);
+            }
 
             // 完成发布插件接口
             self::pluginHandle()->call('finishPublish', $contents, $this);
@@ -108,7 +113,12 @@ class Edit extends Contents implements ActionInterface
         } else {
             /** 保存文章 */
             $contents['type'] = 'page_draft';
-            $draftId = $this->save($contents, false);
+
+            try {
+                $draftId = $this->save($contents, false);
+            } catch (DbException $e) {
+                $this->handleWriteException($e);
+            }
 
             // 完成发布插件接口
             self::pluginHandle()->call('finishSave', $contents, $this);

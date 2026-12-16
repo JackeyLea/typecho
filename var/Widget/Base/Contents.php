@@ -144,6 +144,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
     {
         $this->validateRows($rows);
 
+        return $this->db->transaction(function () use ($rows) {
         /** 构建插入结构 */
         $insertStruct = [
             'title'        => !isset($rows['title']) || strlen($rows['title']) === 0
@@ -177,6 +178,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         return $insertId;
+        });
     }
 
     /**
@@ -248,6 +250,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             return 0;
         }
 
+        return $this->db->transaction(function () use ($rows, $condition) {
         /** 构建更新结构 */
         $preUpdateStruct = [
             'title'        => !isset($rows['title']) || strlen($rows['title']) === 0
@@ -288,6 +291,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         return $updateRows;
+        });
     }
 
     /**
