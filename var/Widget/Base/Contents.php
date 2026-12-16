@@ -4,6 +4,7 @@ namespace Widget\Base;
 
 use Typecho\Common;
 use Typecho\Config;
+use Typecho\ContentValidator;
 use Typecho\Cookie;
 use Typecho\Date;
 use Typecho\Db\Exception;
@@ -122,6 +123,17 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
     }
 
     /**
+     * Validate rows before any content or revision write is attempted.
+     */
+    private function validateRows(array $rows): void
+    {
+        $error = ContentValidator::validateContent($rows);
+        if (null !== $error) {
+            throw new \InvalidArgumentException($error, 400);
+        }
+    }
+
+    /**
      * 插入内容
      *
      * @param array $rows 内容数组
@@ -130,6 +142,8 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
+        $this->validateRows($rows);
+
         /** 构建插入结构 */
         $insertStruct = [
             'title'        => !isset($rows['title']) || strlen($rows['title']) === 0
@@ -207,6 +221,10 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             $count++;
         }
 
+        if (mb_strlen($result, 'UTF-8') > 150) {
+            throw new \InvalidArgumentException('缩略名最多包含 150 个字符', 400);
+        }
+
         $this->db->query($this->db->update('table.contents')->rows(['slug' => $result])
             ->where('cid = ?', $cid));
 
@@ -223,6 +241,8 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function update(array $rows, Query $condition): int
     {
+        $this->validateRows($rows);
+
         /** 首先验证写入权限 */
         if (!$this->isWriteable(clone $condition)) {
             return 0;
