@@ -127,6 +127,11 @@ class HyperDown
      */
     private $_parsers = [];
 
+    /** @var int */
+    private $_parseDepth = 0;
+
+    private const MAX_PARSE_DEPTH = 64;
+
     /**
      * makeHtml
      *
@@ -141,6 +146,7 @@ class HyperDown
         $this->_holders = [];
         $this->_uniqid = md5(uniqid());
         $this->_id = 0;
+        $this->_parseDepth = 0;
 
         usort($this->blockParsers, function ($a, $b) {
             return $a[1] < $b[1] ? -1 : 1;
@@ -254,27 +260,37 @@ class HyperDown
      */
     private function parse(string $text, bool $inline = false, int $offset = 0): string
     {
-        $blocks = $this->parseBlock($text, $lines);
-        $html = '';
-
-        // inline mode for single normal block
-        if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
-            $blocks[0][3] = true;
+        if ($this->_parseDepth >= self::MAX_PARSE_DEPTH) {
+            return '<p>' . htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>';
         }
 
-        foreach ($blocks as $block) {
-            [$type, $start, $end, $value] = $block;
-            $extract = array_slice($lines, $start, $end - $start + 1);
-            $method = 'parse' . ucfirst($type);
+        $this->_parseDepth++;
 
-            $extract = $this->call('before' . ucfirst($method), $extract, $value);
-            $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
-            $result = $this->call('after' . ucfirst($method), $result, $value);
+        try {
+            $blocks = $this->parseBlock($text, $lines);
+            $html = '';
 
-            $html .= $result;
+            // inline mode for single normal block
+            if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
+                $blocks[0][3] = true;
+            }
+
+            foreach ($blocks as $block) {
+                [$type, $start, $end, $value] = $block;
+                $extract = array_slice($lines, $start, $end - $start + 1);
+                $method = 'parse' . ucfirst($type);
+
+                $extract = $this->call('before' . ucfirst($method), $extract, $value);
+                $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
+                $result = $this->call('after' . ucfirst($method), $result, $value);
+
+                $html .= $result;
+            }
+
+            return $html;
+        } finally {
+            $this->_parseDepth--;
         }
-
-        return $html;
     }
 
     /**
@@ -491,10 +507,10 @@ class HyperDown
                 $escaped = htmlspecialchars($this->escapeBracket($matches[1]));
                 $url = $this->escapeBracket($matches[2]);
                 [$url, $title] = $this->cleanUrl($url, true);
-                $title = empty($title) ? $escaped : " title=\"{$title}\"";
+                $title = empty($title) ? '' : " title=\"{$title}\"";
 
                 return $this->makeHolder(
-                    "<img src=\"{$url}\" alt=\"{$title}\" title=\"{$title}\">"
+                    "<img src=\"{$url}\" alt=\"{$escaped}\"{$title}>"
                 );
             },
             $text
@@ -1506,10 +1522,10 @@ class HyperDown
             $line = trim($line);
             $output = true;
 
-            if ($line[0] == '|') {
+            if ('' !== $line && $line[0] == '|') {
                 $line = substr($line, 1);
 
-                if ($line[strlen($line) - 1] == '|') {
+                if ('' !== $line && substr($line, -1) == '|') {
                     $line = substr($line, 0, -1);
                 }
             }
