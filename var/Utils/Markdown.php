@@ -15,9 +15,10 @@ class Markdown
      * convert
      *
      * @param string $text
+     * @param bool $allowHtml whether raw HTML is preserved
      * @return string
      */
-    public static function convert(string $text): string
+    public static function convert(string $text, bool $allowHtml = true): string
     {
         static $parser;
 
@@ -31,6 +32,7 @@ class Markdown
             $parser->enableHtml(true);
         }
 
+        $parser->enableHtml($allowHtml);
         return str_replace('<p><!--more--></p>', '<!--more-->', $parser->makeHtml($text));
     }
 }

@@ -1694,6 +1694,7 @@ class HyperDown
             }
         }
 
+        $url = html_entity_decode($url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
         $url = preg_replace("/[\"'<>\s]/", '', $url);
 
         if (preg_match("/^(mailto:)?[_a-z0-9-\.\+]+@[_\w-]+(?:\.[a-z]{2,})+$/i", $url, $matches)) {
@@ -1702,10 +1703,11 @@ class HyperDown
             }
         }
 
-        if (preg_match("/^\w+:/i", $url) && !preg_match("/^(https?|mailto):/i", $url)) {
-            return '#';
+        if (preg_match("/^[a-z][a-z0-9+.-]*:/i", $url) && !preg_match("/^(https?|mailto):/i", $url)) {
+            return $parseTitle ? ['#', $title] : '#';
         }
 
+        $url = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return $parseTitle ? [$url, $title] : $url;
     }
 
