@@ -72,6 +72,10 @@ class Db
      */
     private array $connectedPool;
 
+    private int $transactionLevel = 0;
+
+    private bool $transactionEngineChecked = false;
+
     /**
      * 前缀
      *
@@ -359,6 +363,90 @@ class Db
         $this->adapter->truncate($table, $this->selectDb(self::WRITE));
     }
 
+    /** Begin a transaction on the write connection. */
+    public function beginTransaction(): void
+    {
+        if ($this->transactionLevel > 0) {
+            throw new \LogicException('A transaction is already active');
+        }
+
+        $this->assertTransactionalEngine();
+        $handle = $this->selectDb(self::WRITE);
+        $this->adapter->query('BEGIN', $handle, self::WRITE, null);
+        $this->transactionLevel = 1;
+    }
+
+    /** Commit the active transaction. */
+    public function commit(): void
+    {
+        if (0 === $this->transactionLevel) {
+            throw new \LogicException('No active transaction');
+        }
+
+        $handle = $this->selectDb(self::WRITE);
+        $this->adapter->query('COMMIT', $handle, self::WRITE, null);
+        $this->transactionLevel = 0;
+    }
+
+    /** Roll back the active transaction. */
+    public function rollBack(): void
+    {
+        if (0 === $this->transactionLevel) {
+            throw new \LogicException('No active transaction');
+        }
+
+        try {
+            $handle = $this->selectDb(self::WRITE);
+            $this->adapter->query('ROLLBACK', $handle, self::WRITE, null);
+        } finally {
+            $this->transactionLevel = 0;
+        }
+    }
+
+    /**
+     * Execute a callback atomically, joining an existing transaction if needed.
+     *
+     * @return mixed
+     */
+    public function transaction(callable $callback)
+    {
+        if ($this->transactionLevel > 0) {
+            return $callback();
+        }
+
+        $this->beginTransaction();
+
+        try {
+            $result = $callback();
+            $this->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if ($this->transactionLevel > 0) {
+                $this->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+    /** MySQL must use a transactional storage engine for rollback semantics. */
+    private function assertTransactionalEngine(): void
+    {
+        if ($this->transactionEngineChecked || 'mysql' !== $this->adapter->getDriver()) {
+            return;
+        }
+
+        $status = $this->fetchRow('SHOW TABLE STATUS LIKE '
+            . $this->adapter->quoteValue($this->prefix . 'contents'));
+        $engine = $status['Engine'] ?? null;
+
+        if (null !== $engine && 'INNODB' !== strtoupper($engine)) {
+            throw new DbException('Content transactions require the InnoDB storage engine', 500);
+        }
+
+        $this->transactionEngineChecked = true;
+    }
+
     /**
      * 执行查询语句
      *
@@ -382,6 +470,10 @@ class Db
         } elseif (!is_string($query)) {
             /** 如果query不是对象也不是字符串,那么将其判断为查询资源句柄,直接返回 */
             return $query;
+        }
+
+        if ($this->transactionLevel > 0) {
+            $op = self::WRITE;
         }
 
         /** 选择连接池 */
