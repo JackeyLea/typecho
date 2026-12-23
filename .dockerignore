@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+node_modules
+tools/build
+tools/node_modules
+usr/uploads
+*.db
+config.inc.php
+tests
+phpunit.xml.dist

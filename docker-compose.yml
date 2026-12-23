@@ -1,0 +1,75 @@
+# Typecho 本地/测试环境
+#
+# 快速开始：
+#   docker compose up -d --build
+#   打开 http://localhost:8080/install.php
+#   数据库主机填 db，库名/用户/密码见下方环境变量（默认 typecho/typecho/typecho）
+#
+# 跑单元测试：
+#   docker compose --profile test run --rm test
+#
+# 停止并清理：
+#   docker compose down          # 保留数据库数据卷
+#   docker compose down -v       # 连同数据库数据一起删除
+
+name: typecho
+
+x-php-build: &php-build
+  context: .
+  args:
+    PHP_IMAGE: ${TYPECHO_PHP_IMAGE:-docker.m.daocloud.io/library/php:8.2-apache}
+    DEBIAN_MIRROR: ${TYPECHO_DEBIAN_MIRROR:-mirrors.aliyun.com}
+
+services:
+  web:
+    build: *php-build
+    image: typecho:local
+    ports:
+      - "${TYPECHO_PORT:-8080}:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      TYPECHO_DB_HOST: db
+      TYPECHO_DB_NAME: ${TYPECHO_DB_NAME:-typecho}
+      TYPECHO_DB_USER: ${TYPECHO_DB_USER:-typecho}
+      TYPECHO_DB_PASSWORD: ${TYPECHO_DB_PASSWORD:-typecho}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: ${TYPECHO_DB_IMAGE:-docker.m.daocloud.io/library/mysql:8.4}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TYPECHO_DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${TYPECHO_DB_NAME:-typecho}
+      MYSQL_USER: ${TYPECHO_DB_USER:-typecho}
+      MYSQL_PASSWORD: ${TYPECHO_DB_PASSWORD:-typecho}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # 单元测试：复用同一镜像，源码挂载到 /app。
+  # 首次运行会由 tools/phpunit.sh 下载并校验 PHPUnit 9.6 phar（需要外网）。
+  test:
+    profiles: ["test"]
+    build: *php-build
+    image: typecho:local
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: sh tools/phpunit.sh --testsuite unit,security,db
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
