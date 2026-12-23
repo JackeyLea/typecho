@@ -1,0 +1,53 @@
+.code-block {
+    position: relative;
+    margin: 1em 0;
+}
+
+.code-block pre {
+    margin: 0;
+    padding-top: 40px;
+    border-radius: 0 0 2px 2px;
+}
+
+.code-toolbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    padding: 0 10px;
+    background: #E9E9E6;
+    border-radius: 2px 2px 0 0;
+    color: #777;
+    font-family: Menlo, Monaco, Consolas, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1;
+}
+
+.code-lang {
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.code-copy {
+    border: 0;
+    padding: 4px 8px;
+    background: transparent;
+    border-radius: 3px;
+    color: #467B96;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+}
+
+.code-copy:hover {
+    background: #DCE6EA;
+}
+
+.code-copy.copied {
+    color: #2E7D32;
+}
