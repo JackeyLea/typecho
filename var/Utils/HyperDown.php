@@ -2,6 +2,8 @@
 
 namespace Utils;
 
+use Typecho\Security\Url;
+
 /**
  * Parser
  *
@@ -11,6 +13,12 @@ namespace Utils;
  */
 class HyperDown
 {
+    /** 最大块/内联递归深度，防止 > > > ... 造成内存耗尽 */
+    private const MAX_DEPTH = 100;
+
+    private int $_depth = 0;
+    private int $_inlineDepth = 0;
+
     /**
      * _whiteList
      *
@@ -254,27 +262,36 @@ class HyperDown
      */
     private function parse(string $text, bool $inline = false, int $offset = 0): string
     {
-        $blocks = $this->parseBlock($text, $lines);
-        $html = '';
-
-        // inline mode for single normal block
-        if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
-            $blocks[0][3] = true;
+        if (++$this->_depth > self::MAX_DEPTH) {
+            --$this->_depth;
+            return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
 
-        foreach ($blocks as $block) {
-            [$type, $start, $end, $value] = $block;
-            $extract = array_slice($lines, $start, $end - $start + 1);
-            $method = 'parse' . ucfirst($type);
+        try {
+            $blocks = $this->parseBlock($text, $lines);
+            $html = '';
 
-            $extract = $this->call('before' . ucfirst($method), $extract, $value);
-            $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
-            $result = $this->call('after' . ucfirst($method), $result, $value);
+            // inline mode for single normal block
+            if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
+                $blocks[0][3] = true;
+            }
 
-            $html .= $result;
+            foreach ($blocks as $block) {
+                [$type, $start, $end, $value] = $block;
+                $extract = array_slice($lines, $start, $end - $start + 1);
+                $method = 'parse' . ucfirst($type);
+
+                $extract = $this->call('before' . ucfirst($method), $extract, $value);
+                $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
+                $result = $this->call('after' . ucfirst($method), $result, $value);
+
+                $html .= $result;
+            }
+
+            return $html;
+        } finally {
+            --$this->_depth;
         }
-
-        return $html;
     }
 
     /**
@@ -422,7 +439,7 @@ class HyperDown
             "/\\\(.)/u",
             function ($matches) {
                 $prefix = preg_match("/^[-\[\]\/\{\}\(\)\*\+\?\.\\\^\$\|]$/", $matches[1]) ? '' : '\\';
-                $escaped = htmlspecialchars($matches[1]);
+                $escaped = htmlspecialchars($matches[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $escaped = str_replace('$', '&dollar;', $escaped);
                 return $this->makeHolder($prefix . $escaped);
             },
@@ -437,7 +454,8 @@ class HyperDown
                 $link = $this->call('parseLink', $url);
 
                 return $this->makeHolder(
-                    "<a href=\"{$url}\">{$link}</a>"
+                    "<a href=\"" . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                    . "\">{$link}</a>"
                 );
             },
             $text
@@ -488,13 +506,18 @@ class HyperDown
         $text = preg_replace_callback(
             "/!\[((?:[^\]]|\\\\\]|\\\\\[)*?)\]\(((?:[^\)]|\\\\\)|\\\\\()+?)\)/",
             function ($matches) {
-                $escaped = htmlspecialchars($this->escapeBracket($matches[1]));
+                $escaped = htmlspecialchars(
+                    $this->escapeBracket($this->releaseHolder($matches[1], false)),
+                    ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
+                    'UTF-8'
+                );
                 $url = $this->escapeBracket($matches[2]);
-                [$url, $title] = $this->cleanUrl($url, true);
-                $title = empty($title) ? $escaped : " title=\"{$title}\"";
+                [$url, $title] = $this->cleanUrl($url, true, false);
+                $titleAttr = empty($title) ? '' : " title=\"{$title}\"";
 
                 return $this->makeHolder(
-                    "<img src=\"{$url}\" alt=\"{$title}\" title=\"{$title}\">"
+                    "<img src=\"" . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                    . "\" alt=\"{$escaped}\"{$titleAttr}>"
                 );
             },
             $text
@@ -503,10 +526,18 @@ class HyperDown
         $text = preg_replace_callback(
             "/!\[((?:[^\]]|\\\\\]|\\\\\[)*?)\]\[((?:[^\]]|\\\\\]|\\\\\[)+?)\]/",
             function ($matches) {
-                $escaped = htmlspecialchars($this->escapeBracket($matches[1]));
+                $escaped = htmlspecialchars(
+                    $this->escapeBracket($this->releaseHolder($matches[1], false)),
+                    ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
+                    'UTF-8'
+                );
 
                 $result = isset($this->_definitions[$matches[2]]) ?
-                    "<img src=\"{$this->_definitions[$matches[2]]}\" alt=\"{$escaped}\" title=\"{$escaped}\">"
+                    "<img src=\"" . htmlspecialchars(
+                        $this->_definitions[$matches[2]],
+                        ENT_QUOTES | ENT_SUBSTITUTE,
+                        'UTF-8'
+                    ) . "\" alt=\"{$escaped}\" title=\"{$escaped}\">"
                     : $escaped;
 
                 return $this->makeHolder($result);
@@ -525,7 +556,10 @@ class HyperDown
                 [$url, $title] = $this->cleanUrl($url, true);
                 $title = empty($title) ? '' : " title=\"{$title}\"";
 
-                return $this->makeHolder("<a href=\"{$url}\"{$title}>{$escaped}</a>");
+                return $this->makeHolder(
+                    "<a href=\"" . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                    . "\"{$title}>{$escaped}</a>"
+                );
             },
             $text
         );
@@ -537,7 +571,11 @@ class HyperDown
                     $this->escapeBracket($matches[1]), '', false
                 );
                 $result = isset($this->_definitions[$matches[2]]) ?
-                    "<a href=\"{$this->_definitions[$matches[2]]}\">{$escaped}</a>"
+                    "<a href=\"" . htmlspecialchars(
+                        $this->_definitions[$matches[2]],
+                        ENT_QUOTES | ENT_SUBSTITUTE,
+                        'UTF-8'
+                    ) . "\">{$escaped}</a>"
                     : $escaped;
 
                 return $this->makeHolder($result);
@@ -560,7 +598,9 @@ class HyperDown
                 function ($matches) {
                     $url = $this->cleanUrl($matches[2]);
                     $link = $this->call('parseLink', $matches[2]);
-                    return "{$matches[1]}<a href=\"{$url}\">{$link}</a>{$matches[5]}";
+                    return "{$matches[1]}<a href=\""
+                        . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                        . "\">{$link}</a>{$matches[5]}";
                 },
                 $text
             );
@@ -581,6 +621,12 @@ class HyperDown
      */
     private function parseInlineCallback(string $text): string
     {
+        if ($this->_inlineDepth >= self::MAX_DEPTH) {
+            return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        $this->_inlineDepth++;
+
         $text = preg_replace_callback(
             "/(\*{3})(.+?)\\1/",
             function ($matches) {
@@ -650,6 +696,8 @@ class HyperDown
             },
             $text
         );
+
+        $this->_inlineDepth--;
 
         return $text;
     }
@@ -1506,10 +1554,14 @@ class HyperDown
             $line = trim($line);
             $output = true;
 
-            if ($line[0] == '|') {
+            if ('' === $line) {
+                continue;
+            }
+
+            if ('|' === $line[0]) {
                 $line = substr($line, 1);
 
-                if ($line[strlen($line) - 1] == '|') {
+                if ('' !== $line && '|' === $line[strlen($line) - 1]) {
                     $line = substr($line, 0, -1);
                 }
             }
@@ -1680,31 +1732,35 @@ class HyperDown
      *
      * @return mixed
      */
-    private function cleanUrl($url, bool $parseTitle = false)
+    private function cleanUrl($url, bool $parseTitle = false, bool $allowMailto = true)
     {
         $title = null;
-        $url = trim($url);
+        // 未先解析的原始 HTML 可能已被替换成 holder，先还原再做转义/协议校验
+        $url = $this->releaseHolder((string) $url, false);
+        $url = trim((string) $url);
 
         if ($parseTitle) {
             $pos = strpos($url, ' ');
 
             if ($pos !== false) {
-                $title = htmlspecialchars(trim(substr($url, $pos + 1), ' "\''));
+                $title = htmlspecialchars(
+                    trim(substr($url, $pos + 1), ' "\''),
+                    ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
+                    'UTF-8'
+                );
                 $url = substr($url, 0, $pos);
             }
         }
 
-        $url = preg_replace("/[\"'<>\s]/", '', $url);
-
-        if (preg_match("/^(mailto:)?[_a-z0-9-\.\+]+@[_\w-]+(?:\.[a-z]{2,})+$/i", $url, $matches)) {
-            if (empty($matches[1])) {
-                $url = 'mailto:' . $url;
-            }
+        if (
+            $allowMailto
+            && preg_match("/^(mailto:)?[_a-z0-9-\.\+]+@[_\w-]+(?:\.[a-z]{2,})+$/i", $url, $matches)
+            && empty($matches[1])
+        ) {
+            $url = 'mailto:' . $url;
         }
 
-        if (preg_match("/^\w+:/i", $url) && !preg_match("/^(https?|mailto):/i", $url)) {
-            return '#';
-        }
+        $url = Url::sanitize($url, $allowMailto);
 
         return $parseTitle ? [$url, $title] : $url;
     }

@@ -160,13 +160,37 @@ abstract class ServerDbTestCase extends TestCase
         $this->assertSame('Hello 世界', $row['title']);
     }
 
+    public function testRowValueLooksLikePlaceholderRoundTrips(): void
+    {
+        $cid = $this->db->query($this->db->insert('table.contents')->rows([
+            'title' => 'placeholder body',
+            'slug' => 'placeholder-' . uniqid(),
+            'created' => 1700000000,
+            'type' => 'post',
+            'status' => 'publish',
+            'text' => 'initial',
+        ]), Db::WRITE, Db::INSERT);
+
+        $this->db->query(
+            $this->db->update('table.contents')
+                ->rows(['text' => '#param:0#'])
+                ->where('cid = ?', $cid),
+            Db::WRITE,
+            Db::UPDATE
+        );
+
+        $row = $this->db->fetchRow($this->db->select('text')->from('table.contents')
+            ->where('cid = ?', $cid));
+
+        $this->assertSame('#param:0#', $row['text']);
+    }
+
     public function testUpdateAndDeleteReportAffectedRows(): void
     {
         foreach (['a', 'b', 'c'] as $slug) {
             $this->db->query($this->db->insert('table.metas')
                 ->rows(['name' => $slug, 'slug' => $slug, 'type' => 'tag', 'count' => 0]), Db::WRITE, Db::INSERT);
         }
-
         $updated = $this->db->query(
             $this->db->update('table.metas')->rows(['count' => 5])->where('slug IN ?', ['a', 'b']),
             Db::WRITE,

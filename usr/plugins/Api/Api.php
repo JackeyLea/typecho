@@ -459,11 +459,30 @@ class Api extends Base implements ActionInterface
 
         /** @var PostEdit|null $widget */
         $widget = null;
-        $this->sandbox(function () use (&$widget, $input) {
-            $widget = PostEdit::alloc(null, $input, function (PostEdit $post) {
-                $post->prepare()->writePost();
+        $error = null;
+
+        try {
+            $this->sandbox(function () use (&$widget, &$error, $input) {
+                $widget = PostEdit::alloc(null, $input, function (PostEdit $post) use (&$error) {
+                    try {
+                        $post->prepare()->writePost();
+                    } catch (\Typecho\Widget\Terminal $e) {
+                        throw $e;
+                    } catch (\Throwable $e) {
+                        $error = $e;
+                        throw $e;
+                    }
+                });
+
+                if (null !== $error) {
+                    throw $error;
+                }
             });
-        });
+        } catch (\Typecho\ContentException $e) {
+            $this->fail(400, $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->fail(500, Common::isDebug() ? $e->getMessage() : '文章写入失败');
+        }
 
         if (!$widget || !$widget->cid) {
             $this->fail(500, '文章写入失败');
@@ -575,11 +594,30 @@ class Api extends Base implements ActionInterface
         }
 
         $widget = null;
-        $this->sandbox(function () use (&$widget, $input) {
-            $widget = \Widget\Contents\Page\Edit::alloc(null, $input, function ($page) {
-                $page->prepare()->writePage();
+        $error = null;
+
+        try {
+            $this->sandbox(function () use (&$widget, &$error, $input) {
+                $widget = \Widget\Contents\Page\Edit::alloc(null, $input, function ($page) use (&$error) {
+                    try {
+                        $page->prepare()->writePage();
+                    } catch (\Typecho\Widget\Terminal $e) {
+                        throw $e;
+                    } catch (\Throwable $e) {
+                        $error = $e;
+                        throw $e;
+                    }
+                });
+
+                if (null !== $error) {
+                    throw $error;
+                }
             });
-        });
+        } catch (\Typecho\ContentException $e) {
+            $this->fail(400, $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->fail(500, Common::isDebug() ? $e->getMessage() : '页面写入失败');
+        }
 
         if (!$widget || !$widget->cid) {
             $this->fail(500, '页面写入失败');

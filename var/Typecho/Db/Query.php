@@ -340,8 +340,9 @@ class Query
     public function rows(array $rows): Query
     {
         foreach ($rows as $key => $row) {
+            // 延迟到 prepare() 再转义：正文里的 #param:n# 不会被当成 SQL 占位符
             $this->sqlPreBuild['rows'][$this->filterColumn($key)]
-                = is_null($row) ? 'NULL' : $this->adapter->quoteValue($row);
+                = is_null($row) ? 'NULL' : $this->quoteValue($row);
         }
         return $this;
     }

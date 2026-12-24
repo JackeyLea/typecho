@@ -520,6 +520,10 @@ EOF;
                 return $default;
             }
 
+            if (!mb_check_encoding($str, 'UTF-8')) {
+                return $default;
+            }
+
             mb_regex_encoding('UTF-8');
             mb_ereg_search_init($str, "[\w" . preg_quote('_-') . "]+");
             $result = mb_ereg_search();
@@ -536,7 +540,21 @@ EOF;
 
             $str = trim($return, '-_');
             $str = !strlen($str) ? $default : $str;
-            return substr($str, 0, $maxLength);
+            return mb_substr($str, 0, $maxLength, 'UTF-8');
+        }
+
+        /**
+         * 是否输出内部错误细节（生产环境默认关闭）
+         */
+        public static function isDebug(): bool
+        {
+            if (defined('__TYPECHO_DEBUG__')) {
+                return (bool) __TYPECHO_DEBUG__;
+            }
+
+            $value = getenv('TYPECHO_DEBUG');
+
+            return false !== $value && in_array(strtolower((string) $value), ['1', 'true', 'yes', 'on'], true);
         }
 
         /**

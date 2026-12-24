@@ -183,6 +183,11 @@ $(document).ready(function() {
         }
 
         const callback = function (o) {
+            if (o && (o.success === 0 || o.success === false)) {
+                autoSave.text(o.message || '<?php _e('保存失败, 请重试'); ?>');
+                return;
+            }
+
             lastSaveTime = o.time;
             cid = o.cid;
             draftId = o.draftId;
@@ -206,8 +211,9 @@ $(document).ready(function() {
             type: 'POST',
             data: data,
             success: callback,
-            error: function () {
-                autoSave.text('<?php _e('保存失败, 请重试'); ?>');
+            error: function (xhr) {
+                const o = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                autoSave.text(o && o.message ? o.message : '<?php _e('保存失败, 请重试'); ?>');
             },
             complete: function () {
                 form.trigger('submitted');

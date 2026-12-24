@@ -4,6 +4,7 @@ namespace Widget\Base;
 
 use Typecho\Common;
 use Typecho\Config;
+use Typecho\ContentGuard;
 use Typecho\Cookie;
 use Typecho\Date;
 use Typecho\Db\Exception;
@@ -11,6 +12,7 @@ use Typecho\Db\Query;
 use Typecho\Plugin;
 use Typecho\Router;
 use Typecho\Router\ParamsDelegateInterface;
+use Typecho\Security\HtmlSanitizer;
 use Typecho\Widget;
 use Utils\AutoP;
 use Utils\Markdown;
@@ -122,6 +124,16 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
     }
 
     /**
+     * 正文最大字节数（后台阅读设置可覆盖，默认 2 MiB）
+     */
+    private function maxContentBytes(): int
+    {
+        $value = $this->options->maxContentBytes ?? null;
+
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : ContentGuard::MAX_TEXT_BYTES;
+    }
+
+    /**
      * 插入内容
      *
      * @param array $rows 内容数组
@@ -130,13 +142,20 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
+        $maxContentBytes = $this->maxContentBytes();
+        $title = ContentGuard::title($rows['title'] ?? null);
+        $text = ContentGuard::text($rows['text'] ?? null, $maxContentBytes);
+
+        if (isset($rows['slug']) && '' !== (string) $rows['slug']) {
+            ContentGuard::slug((string) $rows['slug'], 'post');
+        }
+
         /** 构建插入结构 */
         $insertStruct = [
-            'title'        => !isset($rows['title']) || strlen($rows['title']) === 0
-                ? null : htmlspecialchars($rows['title']),
+            'title'        => '' === $title ? null : $title,
             'created'      => empty($rows['created']) ? $this->options->time : $rows['created'],
             'modified'     => $this->options->time,
-            'text'         => Common::strBy($rows['text'] ?? null),
+            'text'         => $text,
             'order'        => empty($rows['order']) ? 0 : intval($rows['order']),
             'authorId'     => $rows['authorId'] ?? $this->user->uid,
             'template'     => Common::strBy($rows['template'] ?? null),
@@ -181,30 +200,53 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
                 ->from('table.contents')->limit(1))->cid;
         }
 
+        $cid = (int) $cid;
+
         /** 生成一个非空的缩略名 */
-        if ((!isset($slug) || strlen($slug) === 0) && preg_match_all("/\w+/", $title, $matches)) {
+        if ((!isset($slug) || strlen($slug) === 0) && preg_match_all("/\w+/u", $title, $matches)) {
             $slug = implode('-', $matches[0]);
         }
 
-        $slug = Common::slugName($slug, $cid);
-        $result = $slug;
+        $slug = ContentGuard::slug($slug, 'post-' . $cid);
 
         /** 对草稿的slug做特殊处理 */
         $draft = $this->db->fetchObject($this->db->select('type', 'parent')
             ->from('table.contents')->where('cid = ?', $cid));
 
-        if ('revision' === $draft->type && $draft->parent) {
-            $result = '@' . $result;
+        $prefix = (null !== $draft && 'revision' === $draft->type && $draft->parent) ? '@' : '';
+        $suffix = '';
+        $count = 1;
+        $result = $prefix . $slug;
+
+        $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
+            ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
+
+        while (null !== $exists && (int) $exists->num > 0) {
+            $suffix = '-' . $count;
+            $result = $prefix . $slug . $suffix;
+            $count++;
+            $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
+                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
         }
 
-        /** 判断是否在数据库中已经存在 */
-        $count = 1;
-        while (
-            $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
-                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid))->num > 0
-        ) {
-            $result = $slug . '-' . $count;
-            $count++;
+        $maxBase = ContentGuard::MAX_SLUG_CHARS - mb_strlen($prefix . $suffix, 'UTF-8');
+
+        if ($maxBase > 0 && mb_strlen($slug, 'UTF-8') > $maxBase) {
+            $slug = mb_substr($slug, 0, $maxBase, 'UTF-8');
+            $suffix = '';
+            $count = 1;
+            $result = $prefix . $slug;
+
+            $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
+                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
+
+            while (null !== $exists && (int) $exists->num > 0) {
+                $suffix = '-' . $count;
+                $result = $prefix . $slug . $suffix;
+                $count++;
+                $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
+                    ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
+            }
         }
 
         $this->db->query($this->db->update('table.contents')->rows(['slug' => $result])
@@ -229,11 +271,18 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         /** 构建更新结构 */
+        $maxContentBytes = $this->maxContentBytes();
+        $title = ContentGuard::title($rows['title'] ?? null);
+        $text = ContentGuard::text($rows['text'] ?? null, $maxContentBytes);
+
+        if (isset($rows['slug']) && '' !== (string) $rows['slug']) {
+            ContentGuard::slug((string) $rows['slug'], 'post');
+        }
+
         $preUpdateStruct = [
-            'title'        => !isset($rows['title']) || strlen($rows['title']) === 0
-                ? null : htmlspecialchars($rows['title']),
+            'title'        => '' === $title ? null : $title,
             'order'        => empty($rows['order']) ? 0 : intval($rows['order']),
-            'text'         => Common::strBy($rows['text'] ?? null),
+            'text'         => $text,
             'template'     => Common::strBy($rows['template'] ?? null),
             'type'         => Common::strBy($rows['type'] ?? null, 'post'),
             'status'       => Common::strBy($rows['status'] ?? null, 'publish'),
@@ -866,6 +915,8 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             $content = $this->isMarkdown ? $this->markdown($content)
                 : $this->autoP($content);
         }
+
+        $content = HtmlSanitizer::sanitize($content);
 
         return Contents::pluginHandle()->filter('contentEx', $content, $this);
     }

@@ -2,6 +2,7 @@
 
 namespace Widget\Options;
 
+use Typecho\ContentGuard;
 use Typecho\Db\Exception;
 use Typecho\Plugin;
 use Typecho\Widget\Helper\Form;
@@ -40,8 +41,11 @@ class Reading extends Permalink
             'frontArchive',
             'pageSize',
             'postsListSize',
+            'maxContentBytes',
             'feedFullText'
         );
+
+        $settings['maxContentBytes'] = max(1024, (int) ($settings['maxContentBytes'] ?? ContentGuard::MAX_TEXT_BYTES));
 
         if (
             'page' == $settings['frontPage'] && $this->request->is('frontPagePage') &&
@@ -215,6 +219,18 @@ class Reading extends Permalink
         );
         $pageSize->input->setAttribute('class', 'w-20');
         $form->addInput($pageSize->addRule('isInteger', _t('请填入一个数字')));
+
+        /** 正文最大字节数 */
+        $maxContentBytes = new Form\Element\Number(
+            'maxContentBytes',
+            null,
+            $this->options->maxContentBytes ?? ContentGuard::MAX_TEXT_BYTES,
+            _t('正文最大字节数'),
+            _t('保存时拒绝超过该字节数的正文，默认 2 MiB。')
+        );
+        $maxContentBytes->input->setAttribute('class', 'w-20');
+        $maxContentBytes->input->setAttribute('min', '1024');
+        $form->addInput($maxContentBytes->addRule('isInteger', _t('请填入一个数字')));
 
         /** FEED全文输出 */
         $feedFullText = new Form\Element\Radio(

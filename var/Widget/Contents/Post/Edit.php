@@ -3,6 +3,7 @@
 namespace Widget\Contents\Post;
 
 use Typecho\Common;
+use Typecho\ContentException;
 use Typecho\Widget\Exception;
 use Widget\Base\Contents;
 use Widget\Base\Metas;
@@ -350,6 +351,32 @@ class Edit extends Contents implements ActionInterface
     }
 
     /**
+     * 将保存/发布异常转成 autosave JSON 或后台提示。
+     */
+    private function respondSaveError(\Throwable $e): void
+    {
+        $contentException = $e instanceof ContentException;
+        $message = $contentException || Common::isDebug()
+            ? $e->getMessage()
+            : _t('保存失败, 请重试');
+        $code = $contentException ? 400 : 500;
+        $field = $contentException ? $e->getField() : '';
+
+        if ($this->request->isAjax()) {
+            $this->response->throwJson([
+                'success' => 0,
+                'code' => $code,
+                'message' => $message,
+                'field' => $field,
+            ]);
+            return;
+        }
+
+        Notice::alloc()->set($message, 'error');
+        $this->response->goBack();
+    }
+
+    /**
      * 绑定动作
      *
      * @throws Exception|DbException
@@ -357,8 +384,16 @@ class Edit extends Contents implements ActionInterface
     public function action()
     {
         $this->security->protect();
-        $this->on($this->request->is('do=publish') || $this->request->is('do=save'))
-            ->prepare()->writePost();
+
+        if ($this->request->is('do=publish') || $this->request->is('do=save')) {
+            try {
+                $this->prepare()->writePost();
+            } catch (\Throwable $e) {
+                $this->respondSaveError($e);
+                return;
+            }
+        }
+
         $this->on($this->request->is('do=delete'))->deletePost();
         $this->on($this->request->is('do=mark'))->markPost();
         $this->on($this->request->is('do=deleteDraft'))->deletePostDraft();

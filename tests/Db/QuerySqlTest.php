@@ -248,4 +248,17 @@ final class QuerySqlTest extends TestCase
 
         $this->assertSame('SELECT * FROM #param:99#', $query->prepare('SELECT * FROM #param:99#'));
     }
+
+    public function testRowValueThatLooksLikePlaceholderIsNotReplaced(): void
+    {
+        $query = $this->db->update('table.contents')
+            ->rows(['text' => '#param:0#'])
+            ->where('cid = ?', 7);
+
+        $sql = $query->prepare((string) $query);
+
+        // 正文里的 #param:0# 必须作为普通字符串保留，不能被 where 的 cid 参数替换
+        $this->assertStringContainsString("'#param:0#'", $sql);
+        $this->assertStringContainsString("cid\" = '7'", $sql);
+    }
 }

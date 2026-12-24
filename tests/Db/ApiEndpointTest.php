@@ -1195,6 +1195,23 @@ PHP
         $this->assertSame($payload, $post['text']);
     }
 
+    public function testCreatePostRejectsNulAndOverlongTitle(): void
+    {
+        list($http, $body) = self::request('POST', '?do=post', array(
+            'title' => 'nul probe', 'text' => "a\0b", 'status' => 'save',
+        ), self::$adminToken);
+
+        $this->assertSame(400, $http);
+        $this->assertSame(400, $body['code'] ?? null);
+
+        list($http2, $body2) = self::request('POST', '?do=post', array(
+            'title' => str_repeat('&', 150), 'text' => 'title too long', 'status' => 'save',
+        ), self::$adminToken);
+
+        $this->assertSame(400, $http2);
+        $this->assertSame(400, $body2['code'] ?? null);
+    }
+
     public function testUpdateReplacesProvidedFieldsOnly(): void
     {
         // 先建一篇带正文的草稿

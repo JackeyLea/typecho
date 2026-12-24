@@ -3,6 +3,7 @@
 namespace Widget\Contents\Page;
 
 use Typecho\Common;
+use Typecho\ContentException;
 use Typecho\Date;
 use Typecho\Db\Exception as DbException;
 use Typecho\Widget\Exception;
@@ -101,7 +102,7 @@ class Edit extends Contents implements ActionInterface
             $contents['type'] = 'page_draft';
             $draftId = $this->save($contents, false);
 
-            // 完成发布插件接口
+            // 完成保存插件接口
             self::pluginHandle()->call('finishSave', $contents, $this);
 
             /** 设置高亮 */
@@ -330,8 +331,16 @@ class Edit extends Contents implements ActionInterface
     public function action()
     {
         $this->security->protect();
-        $this->on($this->request->is('do=publish') || $this->request->is('do=save'))
-            ->prepare()->writePage();
+
+        if ($this->request->is('do=publish') || $this->request->is('do=save')) {
+            try {
+                $this->prepare()->writePage();
+            } catch (\Throwable $e) {
+                $this->respondSaveError($e);
+                return;
+            }
+        }
+
         $this->on($this->request->is('do=delete'))->deletePage();
         $this->on($this->request->is('do=mark'))->markPage();
         $this->on($this->request->is('do=deleteDraft'))->deletePageDraft();
@@ -386,6 +395,32 @@ class Edit extends Contents implements ActionInterface
         }
 
         return 0;
+    }
+
+    /**
+     * 将保存/发布异常转成 autosave JSON 或后台提示。
+     */
+    private function respondSaveError(\Throwable $e): void
+    {
+        $contentException = $e instanceof ContentException;
+        $message = $contentException || Common::isDebug()
+            ? $e->getMessage()
+            : _t('保存失败, 请重试');
+        $code = $contentException ? 400 : 500;
+        $field = $contentException ? $e->getField() : '';
+
+        if ($this->request->isAjax()) {
+            $this->response->throwJson([
+                'success' => 0,
+                'code' => $code,
+                'message' => $message,
+                'field' => $field,
+            ]);
+            return;
+        }
+
+        Notice::alloc()->set($message, 'error');
+        $this->response->goBack();
     }
 
     /**
