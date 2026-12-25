@@ -164,6 +164,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             ContentGuard::slug((string) $rows['slug'], 'post');
         }
 
+        return $this->db->transaction(function () use ($rows) {
         /** 构建插入结构 */
         $insertStruct = [
             'title'        => '' === $title ? null : $title,
@@ -196,6 +197,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         return $insertId;
+        });
     }
 
     /**
@@ -280,6 +282,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             return 0;
         }
 
+        return $this->db->transaction(function () use ($rows, $condition) {
         /** 构建更新结构 */
         $maxContentBytes = $this->maxContentBytes();
         $title = ContentGuard::title($rows['title'] ?? null);
@@ -327,6 +330,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         return $updateRows;
+        });
     }
 
     /**

@@ -573,6 +573,7 @@ trait EditTrait
         /** 发布内容, 检查是否具有直接发布的权限 */
         $this->checkStatus($contents);
 
+        return $this->db->transaction(function () use ($contents, $hasMetas) {
         /** 真实的内容id */
         $realId = 0;
 
@@ -630,6 +631,7 @@ trait EditTrait
             $this->db->fetchRow($this->select()
                 ->where('table.contents.cid = ?', $realId)->limit(1), [$this, 'push']);
         }
+        });
     }
 
 
@@ -646,6 +648,7 @@ trait EditTrait
         /** 发布内容, 检查是否具有直接发布的权限 */
         $this->checkStatus($contents);
 
+        return $this->db->transaction(function () use ($contents, $hasMetas) {
         /** 真实的内容id */
         $realId = 0;
 
@@ -702,6 +705,21 @@ trait EditTrait
         }
 
         return $this->draft['cid'];
+        });
+    }
+
+    /** Return a generic JSON error for autosave, preserving normal form handling otherwise. */
+    protected function handleWriteException(DbException $e): void
+    {
+        if (!$this->request->isAjax()) {
+            throw $e;
+        }
+
+        $this->response->setStatus(500);
+        $this->response->throwJson([
+            'success' => 0,
+            'message' => _t('内容保存失败，请稍后重试'),
+        ]);
     }
 
     /**

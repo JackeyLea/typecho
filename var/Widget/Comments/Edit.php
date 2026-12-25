@@ -287,6 +287,16 @@ class Edit extends Comments implements ActionInterface
         }
     }
 
+    /** Return a generic JSON error for a failed comment write. */
+    private function handleWriteException(Exception $e): void
+    {
+        $this->response->setStatus(500);
+        $this->response->throwJson([
+            'success' => 0,
+            'message' => _t('评论保存失败，请稍后重试'),
+        ]);
+    }
+
     /**
      * 编辑评论
      *
@@ -314,7 +324,11 @@ class Edit extends Comments implements ActionInterface
             $comment = self::pluginHandle()->filter('edit', $comment, $this);
 
             /** 更新评论 */
-            $this->update($comment, $this->db->sql()->where('coid = ?', $coid));
+            try {
+                $this->update($comment, $this->db->sql()->where('coid = ?', $coid));
+            } catch (Exception $e) {
+                $this->handleWriteException($e);
+            }
 
             $updatedComment = $this->db->fetchRow($this->select()
                 ->where('coid = ?', $coid)->limit(1), [$this, 'push']);
@@ -368,7 +382,11 @@ class Edit extends Comments implements ActionInterface
             self::pluginHandle()->call('comment', $comment, $this);
 
             /** 回复评论 */
-            $commentId = $this->insert($comment);
+            try {
+                $commentId = $this->insert($comment);
+            } catch (Exception $e) {
+                $this->handleWriteException($e);
+            }
 
             $insertComment = $this->db->fetchRow($this->select()
                 ->where('coid = ?', $commentId)->limit(1), [$this, 'push']);

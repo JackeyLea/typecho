@@ -92,8 +92,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
-        $this->validateText($rows);
-
+        return $this->db->transaction(function () use ($rows) {
         /** 构建插入结构 */
         $insertStruct = [
             'cid'      => $rows['cid'],
@@ -131,6 +130,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
             ->where('cid = ?', $rows['cid']));
 
         return $insertId;
+        });
     }
 
     /**
@@ -143,8 +143,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function update(array $rows, Query $condition): int
     {
-        $this->validateText($rows);
-
+        return $this->db->transaction(function () use ($rows, $condition) {
         /** 获取内容主键 */
         $updateCondition = clone $condition;
         $updateComment = $this->db->fetchObject($condition->select('cid')->from('table.comments')->limit(1));
@@ -187,6 +186,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
             ->where('cid = ?', $cid));
 
         return $updateRows;
+        });
     }
 
     /**
@@ -198,6 +198,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function delete(Query $condition): int
     {
+        return $this->db->transaction(function () use ($condition) {
         /** 获取内容主键 */
         $deleteCondition = clone $condition;
         $deleteComment = $this->db->fetchObject($condition->select('cid')->from('table.comments')->limit(1));
@@ -219,6 +220,7 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
             ->where('cid = ?', $cid));
 
         return $deleteRows;
+        });
     }
 
     /**
