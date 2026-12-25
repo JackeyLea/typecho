@@ -1790,6 +1790,7 @@ class HyperDown
 
         $url = Url::sanitize($url, $allowMailto);
 
+        $url = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return $parseTitle ? [$url, $title] : $url;
     }
 

@@ -19,9 +19,10 @@ class Markdown
      * convert
      *
      * @param string $text
+     * @param bool $allowHtml whether raw HTML is preserved
      * @return string
      */
-    public static function convert(string $text): string
+    public static function convert(string $text, bool $allowHtml = true): string
     {
         if (strlen($text) > self::MAX_INPUT_BYTES
             || !mb_check_encoding($text, 'UTF-8') || false !== strpos($text, "\0")) {
