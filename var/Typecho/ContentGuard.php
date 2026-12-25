@@ -11,8 +11,8 @@ namespace Typecho;
  */
 class ContentGuard
 {
-    /** 正文默认上限：2 MiB */
-    public const MAX_TEXT_BYTES = 2097152;
+    /** 正文默认上限：1 MiB（与 ContentValidator/Markdown 输入上限一致） */
+    public const MAX_TEXT_BYTES = 1048576;
 
     /** contents.title / contents.slug 的字符上限 */
     public const MAX_TITLE_CHARS = 150;

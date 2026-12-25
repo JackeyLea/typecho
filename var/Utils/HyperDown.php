@@ -13,12 +13,6 @@ use Typecho\Security\Url;
  */
 class HyperDown
 {
-    /** 最大块/内联递归深度，防止 > > > ... 造成内存耗尽 */
-    private const MAX_DEPTH = 100;
-
-    private int $_depth = 0;
-    private int $_inlineDepth = 0;
-
     /**
      * _whiteList
      *
@@ -277,19 +271,7 @@ class HyperDown
         try {
             $blocks = $this->parseBlock($text, $lines);
             $html = '';
-        if (++$this->_depth > self::MAX_DEPTH) {
-            --$this->_depth;
-            return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
 
-        try {
-            $blocks = $this->parseBlock($text, $lines);
-            $html = '';
-
-            // inline mode for single normal block
-            if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
-                $blocks[0][3] = true;
-            }
             // inline mode for single normal block
             if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
                 $blocks[0][3] = true;
@@ -299,26 +281,17 @@ class HyperDown
                 [$type, $start, $end, $value] = $block;
                 $extract = array_slice($lines, $start, $end - $start + 1);
                 $method = 'parse' . ucfirst($type);
-            foreach ($blocks as $block) {
-                [$type, $start, $end, $value] = $block;
-                $extract = array_slice($lines, $start, $end - $start + 1);
-                $method = 'parse' . ucfirst($type);
 
                 $extract = $this->call('before' . ucfirst($method), $extract, $value);
                 $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
                 $result = $this->call('after' . ucfirst($method), $result, $value);
-                $extract = $this->call('before' . ucfirst($method), $extract, $value);
-                $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
-                $result = $this->call('after' . ucfirst($method), $result, $value);
 
-                $html .= $result;
-            }
                 $html .= $result;
             }
 
             return $html;
         } finally {
-            --$this->_depth;
+            $this->_parseDepth--;
         }
     }
 
@@ -467,7 +440,7 @@ class HyperDown
             "/\\\(.)/u",
             function ($matches) {
                 $prefix = preg_match("/^[-\[\]\/\{\}\(\)\*\+\?\.\\\^\$\|]$/", $matches[1]) ? '' : '\\';
-                $escaped = htmlspecialchars($matches[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $escaped = htmlspecialchars($matches[1]);
                 $escaped = str_replace('$', '&dollar;', $escaped);
                 return $this->makeHolder($prefix . $escaped);
             },
@@ -541,11 +514,11 @@ class HyperDown
                 );
                 $url = $this->escapeBracket($matches[2]);
                 [$url, $title] = $this->cleanUrl($url, true, false);
-                $titleAttr = empty($title) ? '' : " title=\"{$title}\"";
+                $title = empty($title) ? '' : " title=\"{$title}\"";
 
                 return $this->makeHolder(
                     "<img src=\"" . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    . "\" alt=\"{$escaped}\"{$titleAttr}>"
+                    . "\" alt=\"{$escaped}\"{$title}>"
                 );
             },
             $text
@@ -649,12 +622,6 @@ class HyperDown
      */
     private function parseInlineCallback(string $text): string
     {
-        if ($this->_inlineDepth >= self::MAX_DEPTH) {
-            return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
-
-        $this->_inlineDepth++;
-
         $text = preg_replace_callback(
             "/(\*{3})(.+?)\\1/",
             function ($matches) {
@@ -724,8 +691,6 @@ class HyperDown
             },
             $text
         );
-
-        $this->_inlineDepth--;
 
         return $text;
     }
@@ -1582,14 +1547,10 @@ class HyperDown
             $line = trim($line);
             $output = true;
 
-            if ('' === $line) {
-                continue;
-            }
-
-            if ('|' === $line[0]) {
+            if ('' !== $line && $line[0] == '|') {
                 $line = substr($line, 1);
 
-                if ('' !== $line && '|' === $line[strlen($line) - 1]) {
+                if ('' !== $line && substr($line, -1) == '|') {
                     $line = substr($line, 0, -1);
                 }
             }
@@ -1790,7 +1751,6 @@ class HyperDown
 
         $url = Url::sanitize($url, $allowMailto);
 
-        $url = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return $parseTitle ? [$url, $title] : $url;
     }
 

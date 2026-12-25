@@ -136,7 +136,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
     }
 
     /**
-     * 正文最大字节数（后台阅读设置可覆盖，默认 2 MiB）
+     * 正文最大字节数（后台阅读设置可覆盖，默认 1 MiB）
      */
     private function maxContentBytes(): int
     {
@@ -164,7 +164,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             ContentGuard::slug((string) $rows['slug'], 'post');
         }
 
-        return $this->db->transaction(function () use ($rows) {
+        return $this->db->transaction(function () use ($rows, $title, $text) {
         /** 构建插入结构 */
         $insertStruct = [
             'title'        => '' === $title ? null : $title,
@@ -209,7 +209,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      * @return string
      * @throws Exception
      */
-    public function applySlug(?string $slug, $cid, string $title = ''): string
+    public function applySlug(?string $slug, $cid, ?string $title = ''): string
     {
         if ($cid instanceof Query) {
             $cid = $this->db->fetchObject($cid->select('cid')
@@ -217,6 +217,7 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
         }
 
         $cid = (int) $cid;
+        $title = $title ?? '';
 
         /** 生成一个非空的缩略名 */
         if ((!isset($slug) || strlen($slug) === 0) && preg_match_all("/\w+/u", $title, $matches)) {
@@ -243,16 +244,6 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
             $count++;
             $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
                 ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
-        }
-
-        /** 判断是否在数据库中已经存在 */
-        $count = 1;
-        while (
-            $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
-                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid))->num > 0
-        ) {
-            $result = $slug . '-' . $count;
-            $count++;
         }
 
         if (mb_strlen($result, 'UTF-8') > 150) {
@@ -931,7 +922,9 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
                 : $this->autoP($content);
         }
 
-        $content = HtmlSanitizer::sanitize($content);
+        if (defined('__TYPECHO_HTML_SANITIZE__') && __TYPECHO_HTML_SANITIZE__) {
+            $content = HtmlSanitizer::sanitize($content);
+        }
 
         return Contents::pluginHandle()->filter('contentEx', $content, $this);
     }

@@ -480,6 +480,10 @@ class Api extends Base implements ActionInterface
             });
         } catch (\Typecho\ContentException $e) {
             $this->fail(400, $e->getMessage());
+        } catch (\Typecho\Widget\Exception $e) {
+            $this->fail(400 === (int) $e->getCode() ? 400 : 500, $e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            $this->fail(400, $e->getMessage());
         } catch (\Throwable $e) {
             $this->fail(500, Common::isDebug() ? $e->getMessage() : '文章写入失败');
         }
@@ -614,6 +618,10 @@ class Api extends Base implements ActionInterface
                 }
             });
         } catch (\Typecho\ContentException $e) {
+            $this->fail(400, $e->getMessage());
+        } catch (\Typecho\Widget\Exception $e) {
+            $this->fail(400 === (int) $e->getCode() ? 400 : 500, $e->getMessage());
+        } catch (\InvalidArgumentException $e) {
             $this->fail(400, $e->getMessage());
         } catch (\Throwable $e) {
             $this->fail(500, Common::isDebug() ? $e->getMessage() : '页面写入失败');

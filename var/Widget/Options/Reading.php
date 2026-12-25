@@ -226,7 +226,7 @@ class Reading extends Permalink
             null,
             $this->options->maxContentBytes ?? ContentGuard::MAX_TEXT_BYTES,
             _t('正文最大字节数'),
-            _t('保存时拒绝超过该字节数的正文，默认 2 MiB。')
+            _t('保存时拒绝超过该字节数的正文，默认 1 MiB。')
         );
         $maxContentBytes->input->setAttribute('class', 'w-20');
         $maxContentBytes->input->setAttribute('min', '1024');

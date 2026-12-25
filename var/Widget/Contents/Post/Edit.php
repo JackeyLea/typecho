@@ -375,10 +375,11 @@ class Edit extends Contents implements ActionInterface
     private function respondSaveError(\Throwable $e): void
     {
         $contentException = $e instanceof ContentException;
-        $message = $contentException || Common::isDebug()
+        $clientError = $contentException || 400 === (int) $e->getCode();
+        $message = $clientError || Common::isDebug()
             ? $e->getMessage()
             : _t('保存失败, 请重试');
-        $code = $contentException ? 400 : 500;
+        $code = $clientError ? 400 : 500;
         $field = $contentException ? $e->getField() : '';
 
         if ($this->request->isAjax()) {
