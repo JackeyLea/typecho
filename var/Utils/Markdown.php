@@ -13,6 +13,8 @@ use Typecho\ContentGuard;
  */
 class Markdown
 {
+    public const MAX_INPUT_BYTES = 1048576;
+
     /**
      * convert
      *
@@ -21,6 +23,11 @@ class Markdown
      */
     public static function convert(string $text): string
     {
+        if (strlen($text) > self::MAX_INPUT_BYTES
+            || !mb_check_encoding($text, 'UTF-8') || false !== strpos($text, "\0")) {
+            return self::escape($text);
+        }
+
         static $parser;
 
         $escaped = static function (string $value): string {
@@ -62,19 +69,23 @@ class Markdown
                 $parser->enableHtml(true);
             }
 
-            $html = str_replace('<p><!--more--></p>', '<!--more-->', $parser->makeHtml($text));
-
-            if (PREG_NO_ERROR !== preg_last_error()) {
-                throw new \RuntimeException('markdown pcre error');
-            }
+        try {
+            return str_replace('<p><!--more--></p>', '<!--more-->', $parser->makeHtml($text));
         } catch (\Throwable $e) {
-            // 解析器状态可能已损坏；下次重新实例化
-            $parser = null;
-            $html = $escaped($text);
-        } finally {
-            restore_error_handler();
+            return self::escape($text);
+        }
+    }
+
+    /** Render malformed or excessive input as bounded plain text. */
+    private static function escape(string $text): string
+    {
+        $text = str_replace("\0", '', $text);
+
+        if (strlen($text) > self::MAX_INPUT_BYTES) {
+            $text = substr($text, 0, self::MAX_INPUT_BYTES) . '…';
         }
 
-        return $html;
+        return '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p>';
     }
 }
+

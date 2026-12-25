@@ -135,6 +135,11 @@ class HyperDown
      */
     private $_parsers = [];
 
+    /** @var int */
+    private $_parseDepth = 0;
+
+    private const MAX_PARSE_DEPTH = 64;
+
     /**
      * makeHtml
      *
@@ -149,6 +154,7 @@ class HyperDown
         $this->_holders = [];
         $this->_uniqid = md5(uniqid());
         $this->_id = 0;
+        $this->_parseDepth = 0;
 
         usort($this->blockParsers, function ($a, $b) {
             return $a[1] < $b[1] ? -1 : 1;
@@ -262,6 +268,15 @@ class HyperDown
      */
     private function parse(string $text, bool $inline = false, int $offset = 0): string
     {
+        if ($this->_parseDepth >= self::MAX_PARSE_DEPTH) {
+            return '<p>' . htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>';
+        }
+
+        $this->_parseDepth++;
+
+        try {
+            $blocks = $this->parseBlock($text, $lines);
+            $html = '';
         if (++$this->_depth > self::MAX_DEPTH) {
             --$this->_depth;
             return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -275,7 +290,15 @@ class HyperDown
             if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
                 $blocks[0][3] = true;
             }
+            // inline mode for single normal block
+            if ($inline && count($blocks) == 1 && $blocks[0][0] == 'normal') {
+                $blocks[0][3] = true;
+            }
 
+            foreach ($blocks as $block) {
+                [$type, $start, $end, $value] = $block;
+                $extract = array_slice($lines, $start, $end - $start + 1);
+                $method = 'parse' . ucfirst($type);
             foreach ($blocks as $block) {
                 [$type, $start, $end, $value] = $block;
                 $extract = array_slice($lines, $start, $end - $start + 1);
@@ -284,7 +307,12 @@ class HyperDown
                 $extract = $this->call('before' . ucfirst($method), $extract, $value);
                 $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
                 $result = $this->call('after' . ucfirst($method), $result, $value);
+                $extract = $this->call('before' . ucfirst($method), $extract, $value);
+                $result = $this->{$method}($extract, $value, $start + $offset, $end + $offset);
+                $result = $this->call('after' . ucfirst($method), $result, $value);
 
+                $html .= $result;
+            }
                 $html .= $result;
             }
 
