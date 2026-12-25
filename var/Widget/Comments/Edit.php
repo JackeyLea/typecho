@@ -2,6 +2,7 @@
 
 namespace Widget\Comments;
 
+use Typecho\ContentValidator;
 use Typecho\Db\Exception;
 use Typecho\Db\Query;
 use Widget\Base\Comments;
@@ -277,6 +278,15 @@ class Edit extends Comments implements ActionInterface
         }
     }
 
+    /** Return a structured error instead of attempting an invalid comment write. */
+    private function assertValidText($text): void
+    {
+        $error = ContentValidator::validateText($text, ContentValidator::COMMENT_MAX_BYTES);
+        if (null !== $error) {
+            $this->response->throwJson(['success' => 0, 'message' => $error]);
+        }
+    }
+
     /**
      * 编辑评论
      *
@@ -291,6 +301,7 @@ class Edit extends Comments implements ActionInterface
 
         if ($commentSelect && $this->commentIsWriteable()) {
             $comment['text'] = $this->request->get('text');
+            $this->assertValidText($comment['text']);
             $comment['author'] = $this->request->filter('strip_tags', 'trim', 'xss')->get('author');
             $comment['mail'] = $this->request->filter('strip_tags', 'trim', 'xss')->get('mail');
             $comment['url'] = $this->request->filter('url')->get('url');
@@ -336,6 +347,7 @@ class Edit extends Comments implements ActionInterface
             ->where('coid = ?', $coid)->limit(1), [$this, 'push']);
 
         if ($commentSelect && $this->commentIsWriteable()) {
+            $this->assertValidText($this->request->get('text'));
             $comment = [
                 'cid'      => $commentSelect['cid'],
                 'created'  => $this->options->time,

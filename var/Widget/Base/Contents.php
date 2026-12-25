@@ -4,6 +4,7 @@ namespace Widget\Base;
 
 use Typecho\Common;
 use Typecho\Config;
+use Typecho\ContentValidator;
 use Typecho\ContentGuard;
 use Typecho\Cookie;
 use Typecho\Date;
@@ -124,6 +125,17 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
     }
 
     /**
+     * Validate rows before any content or revision write is attempted.
+     */
+    private function validateRows(array $rows): void
+    {
+        $error = ContentValidator::validateContent($rows);
+        if (null !== $error) {
+            throw new \InvalidArgumentException($error, 400);
+        }
+    }
+
+    /**
      * 正文最大字节数（后台阅读设置可覆盖，默认 2 MiB）
      */
     private function maxContentBytes(): int
@@ -142,6 +154,8 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
+        $this->validateRows($rows);
+
         $maxContentBytes = $this->maxContentBytes();
         $title = ContentGuard::title($rows['title'] ?? null);
         $text = ContentGuard::text($rows['text'] ?? null, $maxContentBytes);
@@ -229,24 +243,18 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
                 ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
         }
 
-        $maxBase = ContentGuard::MAX_SLUG_CHARS - mb_strlen($prefix . $suffix, 'UTF-8');
+        /** 判断是否在数据库中已经存在 */
+        $count = 1;
+        while (
+            $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
+                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid))->num > 0
+        ) {
+            $result = $slug . '-' . $count;
+            $count++;
+        }
 
-        if ($maxBase > 0 && mb_strlen($slug, 'UTF-8') > $maxBase) {
-            $slug = mb_substr($slug, 0, $maxBase, 'UTF-8');
-            $suffix = '';
-            $count = 1;
-            $result = $prefix . $slug;
-
-            $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
-                ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
-
-            while (null !== $exists && (int) $exists->num > 0) {
-                $suffix = '-' . $count;
-                $result = $prefix . $slug . $suffix;
-                $count++;
-                $exists = $this->db->fetchObject($this->db->select(['COUNT(cid)' => 'num'])
-                    ->from('table.contents')->where('slug = ? AND cid <> ?', $result, $cid));
-            }
+        if (mb_strlen($result, 'UTF-8') > 150) {
+            throw new \InvalidArgumentException('缩略名最多包含 150 个字符', 400);
         }
 
         $this->db->query($this->db->update('table.contents')->rows(['slug' => $result])
@@ -265,6 +273,8 @@ class Contents extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function update(array $rows, Query $condition): int
     {
+        $this->validateRows($rows);
+
         /** 首先验证写入权限 */
         if (!$this->isWriteable(clone $condition)) {
             return 0;

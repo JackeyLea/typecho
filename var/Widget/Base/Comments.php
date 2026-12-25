@@ -3,6 +3,7 @@
 namespace Widget\Base;
 
 use Typecho\Common;
+use Typecho\ContentValidator;
 use Typecho\Date;
 use Typecho\Db\Exception;
 use Typecho\Db\Query;
@@ -69,6 +70,19 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
         }
     }
 
+    /** Validate comment text before changing comments or counters. */
+    private function validateText(array $rows): void
+    {
+        if (!array_key_exists('text', $rows)) {
+            return;
+        }
+
+        $error = ContentValidator::validateText($rows['text'], ContentValidator::COMMENT_MAX_BYTES);
+        if (null !== $error) {
+            throw new \InvalidArgumentException($error, 400);
+        }
+    }
+
     /**
      * 增加评论
      *
@@ -78,6 +92,8 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
+        $this->validateText($rows);
+
         /** 构建插入结构 */
         $insertStruct = [
             'cid'      => $rows['cid'],
@@ -127,6 +143,8 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function update(array $rows, Query $condition): int
     {
+        $this->validateText($rows);
+
         /** 获取内容主键 */
         $updateCondition = clone $condition;
         $updateComment = $this->db->fetchObject($condition->select('cid')->from('table.comments')->limit(1));

@@ -4,6 +4,7 @@ namespace Widget\Contents\Page;
 
 use Typecho\Common;
 use Typecho\ContentException;
+use Typecho\ContentValidator;
 use Typecho\Date;
 use Typecho\Db\Exception as DbException;
 use Typecho\Widget\Exception;
@@ -68,11 +69,19 @@ class Edit extends Contents implements ActionInterface
         $contents['visibility'] = ('hidden' == $contents['visibility'] ? 'hidden' : 'publish');
         $contents['parent'] = $this->getParent();
 
+        if ($error = ContentValidator::validateContent($contents)) {
+            throw new Exception($error, 400);
+        }
+
         if ($this->request->is('markdown=1') && $this->options->markdown) {
             $contents['text'] = '<!--markdown-->' . $contents['text'];
         }
 
         $contents = self::pluginHandle()->filter('write', $contents, $this);
+
+        if ($error = ContentValidator::validateContent($contents)) {
+            throw new Exception($error, 400);
+        }
 
         if ($this->request->is('do=publish')) {
             /** 重新发布已经存在的文章 */
