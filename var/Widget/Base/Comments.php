@@ -92,6 +92,8 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function insert(array $rows): int
     {
+        $this->validateText($rows);
+
         return $this->db->transaction(function () use ($rows) {
         /** 构建插入结构 */
         $insertStruct = [
@@ -143,6 +145,8 @@ class Comments extends Base implements QueryInterface, RowFilterInterface, Prima
      */
     public function update(array $rows, Query $condition): int
     {
+        $this->validateText($rows);
+
         return $this->db->transaction(function () use ($rows, $condition) {
         /** 获取内容主键 */
         $updateCondition = clone $condition;

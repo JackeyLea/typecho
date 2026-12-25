@@ -70,6 +70,8 @@ class Markdown
                 $parser->enableHtml(true);
             }
 
+        $parser->enableHtml($allowHtml);
+
         try {
             return str_replace('<p><!--more--></p>', '<!--more-->', $parser->makeHtml($text));
         } catch (\Throwable $e) {
