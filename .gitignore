@@ -33,6 +33,7 @@ usr/plugins/*
 !usr/plugins/Api
 !usr/plugins/ArticlePassword
 !usr/plugins/TwoFactor
+!usr/plugins/VisitStats
 usr/themes/*
 !usr/themes/default
 !usr/themes/classic-22
