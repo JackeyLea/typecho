@@ -187,6 +187,16 @@ class User extends Users
         }
 
         if ($hashValidate) {
+            $verifyPluggable = null;
+            $verifyResult = self::pluginHandle()
+                ->trigger($verifyPluggable)
+                ->call('loginVerify', $this, $user, $name, $password, $temporarily, $expire);
+
+            if ($verifyPluggable && false === $verifyResult) {
+                self::pluginHandle()->call('loginFail', $this, $name, $password, $temporarily, $expire);
+                return false;
+            }
+
             if (!$temporarily) {
                 $this->commitLogin($user, $expire);
             }

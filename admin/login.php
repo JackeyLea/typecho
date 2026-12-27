@@ -33,7 +33,9 @@ include 'header.php';
                 </label>
             </p>
         </form>
-        
+
+        <?php \Typecho\Plugin::factory('admin/login.php')->call('form', $request); ?>
+
         <p class="more-link">
             <a href="<?php $options->siteUrl(); ?>"><?php _e('返回首页'); ?></a>
             <?php if($options->allowRegister): ?>

@@ -32,6 +32,7 @@ usr/plugins/*
 !usr/plugins/HelloWorld
 !usr/plugins/Api
 !usr/plugins/ArticlePassword
+!usr/plugins/TwoFactor
 usr/themes/*
 !usr/themes/default
 !usr/themes/classic-22
