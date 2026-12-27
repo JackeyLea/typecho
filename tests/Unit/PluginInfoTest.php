@@ -121,6 +121,19 @@ PHP);
         $this->assertFalse($info['activate']);
     }
 
+    public function testBundledApiPluginIsDetectedAsConfigurablePlugin(): void
+    {
+        $file = __DIR__ . '/../../usr/plugins/Api/Plugin.php';
+
+        $info = Plugin::parseInfo($file);
+
+        $this->assertSame('Api', $info['title']);
+        $this->assertSame('1.0.0', $info['version']);
+        $this->assertTrue($info['activate']);
+        $this->assertTrue($info['deactivate']);
+        $this->assertTrue($info['config']);
+    }
+
     public function testParseInfoReturnsDefaultsWithoutDocComment(): void
     {
         $file = $this->writePluginFile("<?php\nclass Plain_Plugin {}\n");

@@ -4,6 +4,7 @@ namespace TypechoPlugin\Api;
 
 use Typecho\Common;
 use Typecho\Db;
+use Typecho\Plugin\PluginInterface;
 use Typecho\Widget\Helper\Form;
 use Typecho\Widget\Helper\Form\Element\Number;
 use Typecho\Widget\Helper\Form\Element\Radio;
@@ -20,8 +21,11 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * 与所属用户组共同约束；每个令牌按固定窗口限速（插件设置可调）。
  *
  * @package Api
+ * @author JackeyLea
+ * @version 1.0.0
+ * @link https://typecho.org
  */
-class Plugin
+class Plugin implements PluginInterface
 {
     /** 全部 scope，read 为隐含基础权限 */
     public const SCOPES = ['read', 'posts:write', 'comments:moderate', 'metas:write', 'media:write'];
@@ -61,6 +65,10 @@ class Plugin
 
         $max = new Number('rateMax', null, self::RATE_MAX, _t('窗口内最大调用次数'));
         $form->addInput($max);
+    }
+
+    public static function personalConfig(Form $form)
+    {
     }
 
     /**
